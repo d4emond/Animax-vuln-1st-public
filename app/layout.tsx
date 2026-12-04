@@ -1,17 +1,9 @@
 import type { Metadata } from "next";
-import { Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const grotesk = Schibsted_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-grotesk",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
-  title: "Projector — your private screening room",
-  description:
-    "A self-hosted video player. Bring your own MP4 or HLS source, or a local file, and play it with real controls.",
+  title: "Referer Player",
+  description: "Play Playmax / Animax videos through a Referer-aware proxy",
 };
 
 export default function RootLayout({
@@ -20,7 +12,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={grotesk.variable}>
+    <html lang="mn">
       <body>{children}</body>
     </html>
   );
