@@ -33,16 +33,10 @@ function isMedia(url: string): boolean {
   return parsed !== null && /\.(mp4|m3u8)$/i.test(parsed.pathname);
 }
 
-function getPlaymaxEpisodeId(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-
-    if (!/^(www\.)?playmax\.mn$/i.test(parsed.hostname)) return null;
-
-    return parsed.hash.match(/\/watch\/(\d+)\/(\d+)/)?.[2] ?? null;
-  } catch {
-    return null;
-  }
+function getPlaymaxHash(url: string): string {
+  const parsed = parseAllowedUrl(url);
+  if (!parsed || !/^(www\.)?playmax\.mn$/i.test(parsed.hostname)) return "";
+  return parsed.hash;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -172,13 +166,21 @@ export default function Home() {
     setPlayback(null);
 
     const url = extractUrl(input);
-    const playbackReferer = parseReferer(cleanUrl(referer));
 
     if (!url) {
       setStatus("Playmax эсвэл Animax холбоос оруулна уу.");
       return;
     }
 
+    const playmaxHash = getPlaymaxHash(url);
+    if (/^#\/theatre\/watch\/\d+\/?(?:\?|$)/.test(playmaxHash)) {
+      setStatus(
+        "Энэ нь Playmax Театрын холбоос. Тоглуулахад Playmax-аас зөвшөөрсөн видео эх сурвалж хэрэгтэй."
+      );
+      return;
+    }
+
+    const playbackReferer = parseReferer(cleanUrl(referer));
     if (!playbackReferer) {
       setStatus("Зөв Referer холбоос оруулна уу (http:// эсвэл https://).");
       return;
@@ -195,7 +197,7 @@ export default function Home() {
       return;
     }
 
-    const episodeId = getPlaymaxEpisodeId(url);
+    const episodeId = playmaxHash.match(/\/watch\/\d+\/(\d+)/)?.[1];
 
     if (!episodeId) {
       setStatus(
