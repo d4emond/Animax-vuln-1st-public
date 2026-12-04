@@ -116,7 +116,12 @@ export async function GET(request: NextRequest) {
       /\.m3u8$/i.test(current.pathname) || /mpegurl/i.test(type);
 
     if (isPlaylist) {
-      const body = rewritePlaylist(await response.text(), current, referer);
+      const playlist = await response.text();
+      if (!/^#EXTM3U(?:\r?\n|$)/.test(playlist.trimStart())) {
+        return error("Видео сервер HLS жагсаалт буцаасангүй", 502);
+      }
+
+      const body = rewritePlaylist(playlist, current, referer);
 
       return new Response(body, {
         headers: {

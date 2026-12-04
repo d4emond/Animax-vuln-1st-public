@@ -25,9 +25,11 @@ export function parseReferer(value: string | null): string | null {
 
   try {
     const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:"
-      ? url.href
-      : null;
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (url.username || url.password) return null;
+
+    url.hash = "";
+    return url.href;
   } catch {
     return null;
   }
