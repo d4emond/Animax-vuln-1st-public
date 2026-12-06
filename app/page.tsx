@@ -173,12 +173,7 @@ export default function Home() {
     }
 
     const playmaxHash = getPlaymaxHash(url);
-    if (/^#\/theatre\/watch\/\d+\/?(?:\?|$)/.test(playmaxHash)) {
-      setStatus(
-        "Энэ нь Playmax Театрын холбоос. Тоглуулахад Playmax-аас зөвшөөрсөн видео эх сурвалж хэрэгтэй."
-      );
-      return;
-    }
+    if (/^#\/theatre\/watch\/\d+\/?(?:\?|$)/.test(playmaxHash)) return;
 
     const playbackReferer = parseReferer(cleanUrl(referer));
     if (!playbackReferer) {
