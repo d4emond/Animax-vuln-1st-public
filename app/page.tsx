@@ -240,96 +240,133 @@ export default function Home() {
   }
 
   return (
-    <main className="container">
-      <section className="panel">
-        <div className="eyebrow">REFERER PLAYER</div>
-        <h1>Referer Player</h1>
-        <p className="description">
-          Playmax ангийн холбоос, эсвэл Animax .mp4 / .m3u8 холбоос оруулна уу.
-        </p>
+    <>
+      <a className="skip-link" href="#main-content">Үндсэн хэсэг рүү очих</a>
+      <header className="site-header">
+        <div className="site-header-inner">
+          <span className="brand-mark" aria-hidden="true">
+            <span className="play-glyph" />
+          </span>
+          <span className="brand-name" lang="en">Referer Player</span>
+        </div>
+      </header>
 
-        <form onSubmit={convert} noValidate>
-          <label htmlFor="video-link">Видео холбоос</label>
-          <textarea
-            id="video-link"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="https://playmax.mn/#/watch/5587/43666"
-            rows={3}
-          />
+      <main className="workspace" id="main-content" tabIndex={-1}>
+        <header className="workspace-intro">
+          <h1>Видео тоглуулагч</h1>
+          <p>Playmax ангийн холбоос эсвэл Animax MP4, HLS холбоос оруулна уу.</p>
+        </header>
 
-          <label htmlFor="referer">Referer (заавал биш)</label>
-          <input
-            id="referer"
-            type="url"
-            value={referer}
-            onChange={(e) => setReferer(e.target.value)}
-            placeholder={DEFAULT_REFERER}
-          />
+        <div className="workspace-grid">
+          <section className="panel source-panel" aria-labelledby="source-title">
+            <h2 id="source-title">Видео эх сурвалж</h2>
+            <form className="source-form" onSubmit={convert} noValidate>
+              <div className="field">
+                <label htmlFor="video-link">Видео холбоос</label>
+                <textarea
+                  id="video-link"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="https://playmax.mn/#/watch/…"
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  spellCheck={false}
+                  rows={3}
+                />
+              </div>
 
-          <div className="buttons">
-            <button className="primary" type="submit" disabled={loading}>
-              {loading ? "Хайж байна..." : "Тоглуулах"}
-            </button>
-          </div>
-        </form>
+              <div className="field">
+                <label className="field-label" htmlFor="referer">
+                  Referer <span className="optional">Заавал биш</span>
+                </label>
+                <input
+                  id="referer"
+                  type="url"
+                  value={referer}
+                  onChange={(e) => setReferer(e.target.value)}
+                  placeholder={DEFAULT_REFERER}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </div>
 
-        {status && (
-          <p className="hint" role="status">
-            {status}
-          </p>
-        )}
-
-        {playback && (
-          <div>
-            {options.length > 1 && (
-              <>
-                <label htmlFor="quality">Видео чанар</label>
-                <select
-                  id="quality"
-                  value={playback.url}
-                  onChange={(e) => {
-                    setStatus("");
-                    setPlayback({ ...playback, url: e.target.value });
-                  }}
-                >
-                  {options.map((option) => (
-                    <option key={option.url} value={option.url}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
-
-            <video
-              ref={videoRef}
-              controls
-              playsInline
-              preload="metadata"
-              onError={() =>
-                setStatus(
-                  "Видео тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу."
-                )
-              }
-            />
-
-            <div className="buttons">
-              <button
-                className="secondary"
-                onClick={() =>
-                  navigator.clipboard
-                    .writeText(playback.url)
-                    .then(() => setStatus("Холбоос хууллаа."))
-                    .catch(() => setStatus("Хуулах боломжгүй байна."))
-                }
-              >
-                Видео холбоос хуулах
+              <button className="button button-primary" type="submit" disabled={loading}>
+                <span className="play-glyph" aria-hidden="true" />
+                {loading ? "Хайж байна..." : "Тоглуулах"}
               </button>
+            </form>
+            <p className="feedback" role="status">{status}</p>
+          </section>
+
+          <section className="panel player-panel" aria-labelledby="player-title">
+            <div className="player-header">
+              <h2 id="player-title">Тоглуулагч</h2>
+              {playback && options.length > 1 && (
+                <div className="quality-field">
+                  <label htmlFor="quality">Видео чанар</label>
+                  <select
+                    id="quality"
+                    value={playback.url}
+                    onChange={(e) => {
+                      setStatus("");
+                      setPlayback({ ...playback, url: e.target.value });
+                    }}
+                  >
+                    {options.map((option) => (
+                      <option key={option.url} value={option.url}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
-          </div>
-        )}
-      </section>
-    </main>
+
+            <div className="screen">
+              {playback ? (
+                <video
+                  ref={videoRef}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  aria-label="Видео тоглуулагч"
+                  onError={() =>
+                    setStatus(
+                      "Видео тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу."
+                    )
+                  }
+                />
+              ) : (
+                <div className="empty-screen">
+                  <span className="empty-mark" aria-hidden="true">
+                    <span className="play-glyph" />
+                  </span>
+                  <p>Видео энд харагдана</p>
+                </div>
+              )}
+            </div>
+
+            {playback && (
+              <div className="player-actions">
+                <button
+                  className="button button-secondary"
+                  type="button"
+                  onClick={() =>
+                    navigator.clipboard
+                      .writeText(playback.url)
+                      .then(() => setStatus("Холбоос хууллаа."))
+                      .catch(() => setStatus("Хуулах боломжгүй байна."))
+                  }
+                >
+                  <span className="copy-glyph" aria-hidden="true" />
+                  Видео холбоос хуулах
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
+      </main>
+    </>
   );
 }
