@@ -166,20 +166,6 @@ textarea {
   font-weight: 620;
 }
 
-.field-label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.25rem 0.5rem;
-}
-
-.optional {
-  color: var(--muted);
-  font-size: 0.8125rem;
-  font-weight: 450;
-}
-
 input,
 textarea,
 select {

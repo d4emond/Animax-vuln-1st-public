@@ -271,9 +271,7 @@ export default function Home() {
               </div>
 
               <div className="field">
-                <label className="field-label" htmlFor="referer">
-                  Referer <span className="optional">Заавал биш</span>
-                </label>
+                <label htmlFor="referer">Referer</label>
                 <input
                   id="referer"
                   type="url"
