@@ -34,3 +34,13 @@ export function parseReferer(value: string | null): string | null {
     return null;
   }
 }
+
+export function videoProxyUrl(url: string, referer: string | null): string {
+  const params = new URLSearchParams({ url });
+  if (referer === null) {
+    params.set("direct", "1");
+  } else {
+    params.set("referer", referer);
+  }
+  return `/api/video?${params.toString()}`;
+}

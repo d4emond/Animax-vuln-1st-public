@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { parseAllowedUrl, parseReferer } from "@/lib/hosts";
+import { parseAllowedUrl, parseReferer, videoProxyUrl } from "@/lib/hosts";
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -17,24 +17,19 @@ function error(message: string, status = 400) {
   return Response.json({ error: message }, { status });
 }
 
-function proxyUrl(target: string, referer: string) {
-  const params = new URLSearchParams({ url: target, referer });
-  return `/api/video?${params.toString()}`;
-}
-
 async function fetchUpstream(
   start: URL,
-  referer: string,
+  referer: string | null,
   range: string | null
 ) {
   let current = start;
 
   for (let i = 0; i < 6; i++) {
-    const headers = new Headers({
-      Referer: referer,
-      "User-Agent": USER_AGENT,
-      Accept: "*/*",
-    });
+    const headers = new Headers({ Accept: "*/*" });
+    if (referer) {
+      headers.set("Referer", referer);
+      headers.set("User-Agent", USER_AGENT);
+    }
     if (range) headers.set("Range", range);
 
     const response = await fetch(current, {
@@ -60,11 +55,11 @@ async function fetchUpstream(
   throw new Error("Too many redirects");
 }
 
-function rewritePlaylist(body: string, base: URL, referer: string) {
+function rewritePlaylist(body: string, base: URL, referer: string | null) {
   const rewrite = (value: string) => {
     const absolute = parseAllowedUrl(new URL(value, base).href);
     if (!absolute) throw new Error("Playlist references a disallowed host");
-    return proxyUrl(absolute.href, referer);
+    return videoProxyUrl(absolute.href, referer);
   };
 
   return body
@@ -88,10 +83,11 @@ function rewritePlaylist(body: string, base: URL, referer: string) {
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const url = parseAllowedUrl(params.get("url"));
-  const referer = parseReferer(params.get("referer"));
+  const direct = params.get("direct") === "1";
+  const referer = direct ? null : parseReferer(params.get("referer"));
 
   if (!url) return error("Зөвшөөрөгдөөгүй эсвэл буруу URL");
-  if (!referer) return error("Referer URL буруу байна");
+  if (!direct && !referer) return error("Referer URL буруу байна");
 
   try {
     const { response, current } = await fetchUpstream(

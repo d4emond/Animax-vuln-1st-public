@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import type HlsType from "hls.js";
-import { parseAllowedUrl, parseReferer } from "@/lib/hosts";
+import { parseAllowedUrl, parseReferer, videoProxyUrl } from "@/lib/hosts";
 
 type VideoOption = {
   key: string;
@@ -12,10 +12,11 @@ type VideoOption = {
 };
 
 type Playback =
-  | { kind: "remote"; url: string; referer: string }
+  | { kind: "remote"; url: string; referer: string | null }
   | { kind: "local"; file: File };
 
 const DEFAULT_REFERER = "https://animax.mn/";
+const PLAYBACK_ERROR = "Видео тоглуулах боломжгүй байна.";
 
 function cleanUrl(value: string): string {
   return value.trim().replace(/(https?)\\:/gi, "$1:").replace(/\\\//g, "/");
@@ -75,11 +76,6 @@ function getVideoOptions(data: any): VideoOption[] {
   return options;
 }
 
-function proxied(url: string, referer: string) {
-  const params = new URLSearchParams({ url, referer });
-  return `/api/video?${params.toString()}`;
-}
-
 export default function Home() {
   const [input, setInput] = useState("");
   const [referer, setReferer] = useState(DEFAULT_REFERER);
@@ -123,7 +119,8 @@ export default function Home() {
     let cancelled = false;
     let hls: HlsType | undefined;
     let triedMediaRecovery = false;
-    const src = proxied(playback.url, playback.referer);
+    const videoReferer = playback.referer;
+    const src = videoProxyUrl(playback.url, videoReferer);
     const isHls = /\.m3u8$/i.test(new URL(playback.url).pathname);
 
     async function attach(el: HTMLVideoElement) {
@@ -148,7 +145,9 @@ export default function Home() {
             return;
           }
 
-          setStatus("HLS тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу.");
+          setStatus(videoReferer === null
+            ? PLAYBACK_ERROR
+            : "HLS тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу.");
           hls = undefined;
           player.destroy();
         });
@@ -187,10 +186,10 @@ export default function Home() {
     }
 
     const playmaxHash = getPlaymaxHash(url);
-    if (/^#\/theatre\/watch\/\d+\/?(?:\?|$)/.test(playmaxHash)) return;
+    const movieId = playmaxHash.match(/^#\/theatre\/watch\/(\d+)\/?(?:\?|$)/)?.[1];
 
-    const playbackReferer = parseReferer(cleanUrl(referer));
-    if (!playbackReferer) {
+    const playbackReferer = movieId ? null : parseReferer(cleanUrl(referer));
+    if (!movieId && !playbackReferer) {
       setStatus("Зөв Referer холбоос оруулна уу (http:// эсвэл https://).");
       return;
     }
@@ -207,8 +206,11 @@ export default function Home() {
     }
 
     const episodeId = playmaxHash.match(/\/watch\/\d+\/(\d+)/)?.[1];
+    const apiParams = movieId
+      ? new URLSearchParams({ movieId })
+      : episodeId ? new URLSearchParams({ episodeId }) : null;
 
-    if (!episodeId) {
+    if (!apiParams) {
       setStatus(
         "Холбоос буруу байна. Жишээ: https://playmax.mn/#/watch/5587/43666"
       );
@@ -218,10 +220,7 @@ export default function Home() {
     setLoading(true);
 
     try {
-      const response = await fetch(
-        `/api/playmax?episodeId=${encodeURIComponent(episodeId)}`,
-        { cache: "no-store" }
-      );
+      const response = await fetch(`/api/playmax?${apiParams}`, { cache: "no-store" });
       const data = await response.json().catch(() => null);
 
       if (!response.ok || !data) {
@@ -368,7 +367,9 @@ export default function Home() {
                     setStatus(
                       playback.kind === "local"
                         ? "Энэ .max файлыг браузер тоглуулж чадсангүй."
-                        : "Видео тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу."
+                        : playback.referer === null
+                          ? PLAYBACK_ERROR
+                          : "Видео тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу."
                     )
                   }
                 />
