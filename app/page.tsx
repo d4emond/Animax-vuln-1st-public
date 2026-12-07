@@ -16,8 +16,8 @@ type Playback =
   | { kind: "local"; file: File };
 
 const DEFAULT_REFERER = "https://animax.mn/";
-const MAX_PLAYBACK_ERROR = "Энэ .max холбоосыг тоглуулж чадсангүй. URL болон тоглуулах зөвшөөрлөө шалгана уу.";
-const MAX_ACCESS_ERROR = "Энэ .max холбоост хүчинтэй тоглуулах зөвшөөрөл шаардлагатай.";
+const DIRECT_PLAYBACK_ERROR = "Видео тоглуулахад алдаа гарлаа. URL болон тоглуулах зөвшөөрлөө шалгана уу.";
+const ACCESS_ERROR = "Энэ видео холбоост хүчинтэй тоглуулах зөвшөөрөл шаардлагатай.";
 
 function cleanUrl(value: string): string {
   return value.trim().replace(/(https?)\\:/gi, "$1:").replace(/\\\//g, "/");
@@ -116,13 +116,13 @@ export default function Home() {
     let hls: HlsType | undefined;
     let triedMediaRecovery = false;
     const path = new URL(playback.url).pathname;
-    const isMax = isMaxPath(path);
-    const src = videoProxyUrl(playback.url, isMax ? null : playback.referer);
+    const requestReferer = isMaxPath(path) ? null : playback.referer;
+    const src = videoProxyUrl(playback.url, requestReferer);
     const isHls = /\.(m3u8|max)$/i.test(path);
 
     async function attach(el: HTMLVideoElement) {
       const supportsNativeHls = el.canPlayType("application/vnd.apple.mpegurl");
-      if (isHls && (isMax || !supportsNativeHls)) {
+      if (isHls && (requestReferer === null || !supportsNativeHls)) {
         const { default: Hls } = await import("hls.js");
         if (cancelled) return;
 
@@ -147,8 +147,8 @@ export default function Home() {
             return;
           }
 
-          const maxError = err.response?.code === 403 ? MAX_ACCESS_ERROR : MAX_PLAYBACK_ERROR;
-          setStatus(isMax ? maxError : "HLS тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу.");
+          const directError = err.response?.code === 403 ? ACCESS_ERROR : DIRECT_PLAYBACK_ERROR;
+          setStatus(requestReferer === null ? directError : "HLS тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу.");
           hls = undefined;
           player.destroy();
         });
@@ -383,8 +383,8 @@ export default function Home() {
                     setStatus(
                       playback.kind === "local"
                         ? "Энэ .max файлыг браузер тоглуулж чадсангүй."
-                        : isMaxPath(new URL(playback.url).pathname)
-                          ? MAX_PLAYBACK_ERROR
+                        : playback.referer === null || isMaxPath(new URL(playback.url).pathname)
+                          ? DIRECT_PLAYBACK_ERROR
                           : "Видео тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу."
                     )
                   }

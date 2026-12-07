@@ -13,7 +13,7 @@ const PASS_HEADERS = [
   "etag",
 ];
 
-const ACCESS_ERROR = "Энэ .max холбоост хүчинтэй тоглуулах зөвшөөрөл шаардлагатай.";
+const ACCESS_ERROR = "Энэ видео холбоост хүчинтэй тоглуулах зөвшөөрөл шаардлагатай.";
 
 function error(message: string, status = 400) {
   return Response.json({ error: message }, { status });
