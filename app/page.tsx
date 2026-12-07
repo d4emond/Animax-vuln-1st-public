@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 import type HlsType from "hls.js";
 import { parseAllowedUrl, parseReferer } from "@/lib/hosts";
 
@@ -11,10 +11,9 @@ type VideoOption = {
   url: string;
 };
 
-type Playback = {
-  url: string;
-  referer: string;
-};
+type Playback =
+  | { kind: "remote"; url: string; referer: string }
+  | { kind: "local"; file: File };
 
 const DEFAULT_REFERER = "https://animax.mn/";
 
@@ -90,6 +89,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const remotePlayback = playback?.kind === "remote" ? playback : null;
 
   // Restore saved inputs after hydration (localStorage is client-only).
   useEffect(() => {
@@ -104,6 +104,21 @@ export default function Home() {
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !playback) return;
+
+    function clearSource(element: HTMLVideoElement) {
+      element.removeAttribute("src");
+      element.load();
+    }
+
+    if (playback.kind === "local") {
+      // Let the browser identify the media from its bytes.
+      const objectUrl = URL.createObjectURL(playback.file.slice());
+      video.src = objectUrl;
+      return () => {
+        clearSource(video);
+        URL.revokeObjectURL(objectUrl);
+      };
+    }
 
     let cancelled = false;
     let hls: HlsType | undefined;
@@ -152,8 +167,7 @@ export default function Home() {
     return () => {
       cancelled = true;
       hls?.destroy();
-      video.removeAttribute("src");
-      video.load();
+      clearSource(video);
     };
   }, [playback]);
 
@@ -188,7 +202,7 @@ export default function Home() {
 
     if (isMedia(url)) {
       setOptions([{ key: "direct", label: "Шууд холбоос", url }]);
-      setPlayback({ url, referer: playbackReferer });
+      setPlayback({ kind: "remote", url, referer: playbackReferer });
       return;
     }
 
@@ -223,7 +237,7 @@ export default function Home() {
       }
 
       setOptions(found);
-      setPlayback({ url: found[0].url, referer: playbackReferer });
+      setPlayback({ kind: "remote", url: found[0].url, referer: playbackReferer });
       setStatus(`${found.length} видео сонголт олдлоо.`);
     } catch (error) {
       setStatus(
@@ -232,6 +246,21 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function openLocalVideo(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || loading) return;
+
+    if (!/\.max$/i.test(file.name) || file.size === 0) {
+      setStatus("Хоосон биш .max файл сонгоно уу.");
+      return;
+    }
+
+    setStatus("");
+    setOptions([]);
+    setPlayback({ kind: "local", file });
   }
 
   return (
@@ -289,21 +318,32 @@ export default function Home() {
                 {loading ? "Хайж байна..." : "Тоглуулах"}
               </button>
             </form>
+            <div className="field local-source">
+              <label htmlFor="local-video">Төхөөрөмжөөс .max файл нээх</label>
+              <input
+                id="local-video"
+                type="file"
+                accept=".max"
+                onChange={openLocalVideo}
+                disabled={loading}
+              />
+            </div>
             <p className="feedback" role="status">{status}</p>
           </section>
 
           <section className="panel player-panel" aria-labelledby="player-title">
             <div className="player-header">
               <h2 id="player-title">Тоглуулагч</h2>
-              {playback && options.length > 1 && (
+              {playback?.kind === "local" && <span className="file-name">{playback.file.name}</span>}
+              {remotePlayback && options.length > 1 && (
                 <div className="quality-field">
                   <label htmlFor="quality">Видео чанар</label>
                   <select
                     id="quality"
-                    value={playback.url}
+                    value={remotePlayback.url}
                     onChange={(e) => {
                       setStatus("");
-                      setPlayback({ ...playback, url: e.target.value });
+                      setPlayback({ ...remotePlayback, url: e.target.value });
                     }}
                   >
                     {options.map((option) => (
@@ -326,7 +366,9 @@ export default function Home() {
                   aria-label="Видео тоглуулагч"
                   onError={() =>
                     setStatus(
-                      "Видео тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу."
+                      playback.kind === "local"
+                        ? "Энэ .max файлыг браузер тоглуулж чадсангүй."
+                        : "Видео тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу."
                     )
                   }
                 />
@@ -340,14 +382,14 @@ export default function Home() {
               )}
             </div>
 
-            {playback && (
+            {remotePlayback && (
               <div className="player-actions">
                 <button
                   className="button button-secondary"
                   type="button"
                   onClick={() =>
                     navigator.clipboard
-                      .writeText(playback.url)
+                      .writeText(remotePlayback.url)
                       .then(() => setStatus("Холбоос хууллаа."))
                       .catch(() => setStatus("Хуулах боломжгүй байна."))
                   }

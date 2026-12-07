@@ -159,6 +159,20 @@ textarea {
   gap: 0.45rem;
 }
 
+.local-source {
+  margin-block-start: 1.15rem;
+}
+
+.local-source input {
+  font-size: 0.875rem;
+}
+
+.file-name {
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
 .field label,
 .quality-field label {
   color: var(--text);
