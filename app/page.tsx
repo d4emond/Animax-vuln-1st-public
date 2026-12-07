@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import type HlsType from "hls.js";
-import { parseAllowedUrl, parseReferer, videoProxyUrl } from "@/lib/hosts";
+import { parseAllowedUrl, videoProxyUrl } from "@/lib/hosts";
 
 type VideoOption = {
   key: string;
@@ -12,7 +12,7 @@ type VideoOption = {
 };
 
 type Playback =
-  | { kind: "remote"; url: string; referer: string | null }
+  | { kind: "remote"; url: string; referer: string }
   | { kind: "local"; file: File };
 
 const DEFAULT_REFERER = "https://animax.mn/";
@@ -78,7 +78,6 @@ function getVideoOptions(data: any): VideoOption[] {
 
 export default function Home() {
   const [input, setInput] = useState("");
-  const [referer, setReferer] = useState(DEFAULT_REFERER);
   const [options, setOptions] = useState<VideoOption[]>([]);
   const [playback, setPlayback] = useState<Playback | null>(null);
   const [status, setStatus] = useState("");
@@ -92,7 +91,6 @@ export default function Home() {
     try {
       /* eslint-disable react-hooks/set-state-in-effect */
       setInput(localStorage.getItem("rp.input") || "");
-      setReferer(localStorage.getItem("rp.referer") || DEFAULT_REFERER);
     } catch {}
   }, []);
 
@@ -119,6 +117,8 @@ export default function Home() {
     let cancelled = false;
     let hls: HlsType | undefined;
     let triedMediaRecovery = false;
+    
+    // Forced referer 
     const videoReferer = playback.referer;
     const src = videoProxyUrl(playback.url, videoReferer);
     const isHls = /\.m3u8$/i.test(new URL(playback.url).pathname);
@@ -145,9 +145,7 @@ export default function Home() {
             return;
           }
 
-          setStatus(videoReferer === null
-            ? PLAYBACK_ERROR
-            : "HLS тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу.");
+          setStatus("HLS тоглуулахад алдаа гарлаа. Холбоосоо шалгана уу.");
           hls = undefined;
           player.destroy();
         });
@@ -188,15 +186,11 @@ export default function Home() {
     const playmaxHash = getPlaymaxHash(url);
     const movieId = playmaxHash.match(/^#\/theatre\/watch\/(\d+)\/?(?:\?|$)/)?.[1];
 
-    const playbackReferer = movieId ? null : parseReferer(cleanUrl(referer));
-    if (!movieId && !playbackReferer) {
-      setStatus("Зөв Referer холбоос оруулна уу (http:// эсвэл https://).");
-      return;
-    }
+    // Always force the Animax referer
+    const playbackReferer = DEFAULT_REFERER;
 
     try {
       localStorage.setItem("rp.input", input);
-      localStorage.setItem("rp.referer", referer);
     } catch {}
 
     if (isMedia(url)) {
@@ -298,20 +292,6 @@ export default function Home() {
                 />
               </div>
 
-              <div className="field">
-                <label htmlFor="referer">Referer</label>
-                <input
-                  id="referer"
-                  type="url"
-                  value={referer}
-                  onChange={(e) => setReferer(e.target.value)}
-                  placeholder={DEFAULT_REFERER}
-                  autoCapitalize="none"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </div>
-
               <button className="button button-primary" type="submit" disabled={loading}>
                 <span className="play-glyph" aria-hidden="true" />
                 {loading ? "Хайж байна..." : "Тоглуулах"}
@@ -367,9 +347,7 @@ export default function Home() {
                     setStatus(
                       playback.kind === "local"
                         ? "Энэ .max файлыг браузер тоглуулж чадсангүй."
-                        : playback.referer === null
-                          ? PLAYBACK_ERROR
-                          : "Видео тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу."
+                        : "Видео тоглуулахад алдаа гарлаа. Холбоосоо шалгана уу."
                     )
                   }
                 />
