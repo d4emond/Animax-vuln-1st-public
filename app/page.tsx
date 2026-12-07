@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import type HlsType from "hls.js";
-import { isMaxPath, parseAllowedUrl, parseReferer, videoProxyUrl } from "@/lib/hosts";
+import { parseAllowedUrl, parseReferer } from "@/lib/hosts";
 
 type VideoOption = {
   key: string;
@@ -12,12 +12,10 @@ type VideoOption = {
 };
 
 type Playback =
-  | { kind: "remote"; url: string; referer: string | null }
+  | { kind: "remote"; url: string; referer: string }
   | { kind: "local"; file: File };
 
 const DEFAULT_REFERER = "https://animax.mn/";
-const DIRECT_PLAYBACK_ERROR = "Видео тоглуулахад алдаа гарлаа. URL болон тоглуулах зөвшөөрлөө шалгана уу.";
-const ACCESS_ERROR = "Энэ видео холбоост хүчинтэй тоглуулах зөвшөөрөл шаардлагатай.";
 
 function cleanUrl(value: string): string {
   return value.trim().replace(/(https?)\\:/gi, "$1:").replace(/\\\//g, "/");
@@ -25,13 +23,19 @@ function cleanUrl(value: string): string {
 
 function extractUrl(text: string): string {
   const input = cleanUrl(text);
-  const markdown = input.match(/\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\s*\)/i);
+  const markdown = input.match(/\]\((https?:\/\/[^)\s]+)\)/i);
   return markdown?.[1] ?? input.match(/https?:\/\/[^\s"'<>]+/i)?.[0] ?? "";
 }
 
 function isMedia(url: string): boolean {
   const parsed = parseAllowedUrl(url);
-  return parsed !== null && /\.(mp4|m3u8|max)$/i.test(parsed.pathname);
+  return parsed !== null && /\.(mp4|m3u8)$/i.test(parsed.pathname);
+}
+
+function getPlaymaxHash(url: string): string {
+  const parsed = parseAllowedUrl(url);
+  if (!parsed || !/^(www\.)?playmax\.mn$/i.test(parsed.hostname)) return "";
+  return parsed.hash;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -71,6 +75,11 @@ function getVideoOptions(data: any): VideoOption[] {
   return options;
 }
 
+function proxied(url: string, referer: string) {
+  const params = new URLSearchParams({ url, referer });
+  return `/api/video?${params.toString()}`;
+}
+
 export default function Home() {
   const [input, setInput] = useState("");
   const [referer, setReferer] = useState(DEFAULT_REFERER);
@@ -78,7 +87,6 @@ export default function Home() {
   const [playback, setPlayback] = useState<Playback | null>(null);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
-  const [theatreUrl, setTheatreUrl] = useState("");
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const remotePlayback = playback?.kind === "remote" ? playback : null;
@@ -115,23 +123,16 @@ export default function Home() {
     let cancelled = false;
     let hls: HlsType | undefined;
     let triedMediaRecovery = false;
-    const path = new URL(playback.url).pathname;
-    const requestReferer = isMaxPath(path) ? null : playback.referer;
-    const src = videoProxyUrl(playback.url, requestReferer);
-    const isHls = /\.(m3u8|max)$/i.test(path);
+    const src = proxied(playback.url, playback.referer);
+    const isHls = /\.m3u8$/i.test(new URL(playback.url).pathname);
 
     async function attach(el: HTMLVideoElement) {
-      const supportsNativeHls = el.canPlayType("application/vnd.apple.mpegurl");
-      if (isHls && (requestReferer === null || !supportsNativeHls)) {
+      if (isHls && !el.canPlayType("application/vnd.apple.mpegurl")) {
         const { default: Hls } = await import("hls.js");
         if (cancelled) return;
 
         if (!Hls.isSupported()) {
-          if (supportsNativeHls) {
-            el.src = src;
-          } else {
-            setStatus("Энэ браузер HLS дэмжихгүй байна.");
-          }
+          setStatus("Энэ браузер HLS дэмжихгүй байна.");
           return;
         }
 
@@ -147,8 +148,7 @@ export default function Home() {
             return;
           }
 
-          const directError = err.response?.code === 403 ? ACCESS_ERROR : DIRECT_PLAYBACK_ERROR;
-          setStatus(requestReferer === null ? directError : "HLS тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу.");
+          setStatus("HLS тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу.");
           hls = undefined;
           player.destroy();
         });
@@ -178,7 +178,6 @@ export default function Home() {
     setStatus("");
     setOptions([]);
     setPlayback(null);
-    setTheatreUrl("");
 
     const url = extractUrl(input);
 
@@ -187,21 +186,17 @@ export default function Home() {
       return;
     }
 
-    const parsed = parseAllowedUrl(url);
-    const playmax = parsed && /^(www\.)?playmax\.mn$/i.test(parsed.hostname) ? parsed : null;
-    const playmaxHash = playmax?.hash ?? "";
-    const theatreMatch = playmaxHash.match(/^#\/theatre\/watch\/(\d+)\/?(?:\?.*)?$/);
-    const movieId = theatreMatch?.[1] ?? playmax?.pathname.match(/^\/api\/m\/movie\/(\d+)\/?$/)?.[1];
-    const directMax = parsed !== null && isMaxPath(parsed.pathname);
-    const directPlayback = directMax || Boolean(movieId);
-    const playbackReferer = directPlayback ? null : parseReferer(cleanUrl(referer));
-    if (!directPlayback && !playbackReferer) {
+    const playmaxHash = getPlaymaxHash(url);
+    if (/^#\/theatre\/watch\/\d+\/?(?:\?|$)/.test(playmaxHash)) return;
+
+    const playbackReferer = parseReferer(cleanUrl(referer));
+    if (!playbackReferer) {
       setStatus("Зөв Referer холбоос оруулна уу (http:// эсвэл https://).");
       return;
     }
 
     try {
-      if (!directMax) localStorage.setItem("rp.input", input);
+      localStorage.setItem("rp.input", input);
       localStorage.setItem("rp.referer", referer);
     } catch {}
 
@@ -212,25 +207,21 @@ export default function Home() {
     }
 
     const episodeId = playmaxHash.match(/\/watch\/\d+\/(\d+)/)?.[1];
-    const apiParams = movieId
-      ? new URLSearchParams({ movieId })
-      : episodeId ? new URLSearchParams({ episodeId }) : null;
 
-    if (!apiParams) {
+    if (!episodeId) {
       setStatus(
         "Холбоос буруу байна. Жишээ: https://playmax.mn/#/watch/5587/43666"
       );
       return;
     }
 
-    if (movieId) {
-      const watchHash = theatreMatch ? playmaxHash : `#/theatre/watch/${movieId}`;
-      setTheatreUrl(`https://playmax.mn/${watchHash}`);
-    }
     setLoading(true);
 
     try {
-      const response = await fetch(`/api/playmax?${apiParams}`, { cache: "no-store" });
+      const response = await fetch(
+        `/api/playmax?episodeId=${encodeURIComponent(episodeId)}`,
+        { cache: "no-store" }
+      );
       const data = await response.json().catch(() => null);
 
       if (!response.ok || !data) {
@@ -269,7 +260,6 @@ export default function Home() {
 
     setStatus("");
     setOptions([]);
-    setTheatreUrl("");
     setPlayback({ kind: "local", file });
   }
 
@@ -288,7 +278,7 @@ export default function Home() {
       <main className="workspace" id="main-content" tabIndex={-1}>
         <header className="workspace-intro">
           <h1>Видео тоглуулагч</h1>
-          <p>Playmax кино, ангийн холбоос эсвэл Playmax, Animax-ийн MP4, HLS, .max холбоос оруулна уу.</p>
+          <p>Playmax ангийн холбоос эсвэл Animax MP4, HLS холбоос оруулна уу.</p>
         </header>
 
         <div className="workspace-grid">
@@ -339,11 +329,6 @@ export default function Home() {
               />
             </div>
             <p className="feedback" role="status">{status}</p>
-            {theatreUrl && (
-              <a className="button button-secondary" href={theatreUrl} target="_blank" rel="noreferrer">
-                Playmax дээр нээх
-              </a>
-            )}
           </section>
 
           <section className="panel player-panel" aria-labelledby="player-title">
@@ -383,9 +368,7 @@ export default function Home() {
                     setStatus(
                       playback.kind === "local"
                         ? "Энэ .max файлыг браузер тоглуулж чадсангүй."
-                        : playback.referer === null || isMaxPath(new URL(playback.url).pathname)
-                          ? DIRECT_PLAYBACK_ERROR
-                          : "Видео тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу."
+                        : "Видео тоглуулахад алдаа гарлаа. URL болон Referer-ээ шалгана уу."
                     )
                   }
                 />
