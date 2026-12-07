@@ -4,6 +4,10 @@ export function isAllowedHost(hostname: string): boolean {
   return HOST_PATTERN.test(hostname);
 }
 
+export function isMaxPath(pathname: string): boolean {
+  return /\.max$/i.test(pathname);
+}
+
 export function parseAllowedUrl(value: string | null): URL | null {
   if (!value) return null;
 
@@ -33,4 +37,14 @@ export function parseReferer(value: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+export function videoProxyUrl(url: string, referer: string | null): string {
+  const params = new URLSearchParams({ url });
+  if (referer === null) {
+    params.set("direct", "1");
+  } else {
+    params.set("referer", referer);
+  }
+  return `/api/video?${params.toString()}`;
 }

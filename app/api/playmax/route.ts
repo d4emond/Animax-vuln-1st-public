@@ -2,28 +2,33 @@
 import { NextRequest } from "next/server";
 
 export async function GET(request: NextRequest) {
-  const episodeId = request.nextUrl.searchParams.get("episodeId");
+  const params = request.nextUrl.searchParams;
+  const episodeId = params.get("episodeId");
+  const movieId = params.get("movieId");
+  const id = movieId ?? episodeId;
 
-  if (!episodeId || !/^\d+$/.test(episodeId)) {
+  if (!id || !/^\d+$/.test(id) || (movieId !== null && episodeId !== null)) {
     return Response.json(
-      { error: "Ангийн ID буруу байна" },
+      { error: "Кино эсвэл ангийн ID буруу байна" },
       { status: 400 }
     );
   }
 
   // Одоогоор өмнөх кодод ашигласан ID.
   const mediaId = "1362689";
-  const apiUrl =
-    `https://playmax.mn/api/m/episode/${episodeId}/${mediaId}`;
+  const apiUrl = movieId !== null
+    ? `https://playmax.mn/api/m/movie/${id}`
+    : `https://playmax.mn/api/m/episode/${id}/${mediaId}`;
+  const headers = new Headers({ Accept: "application/json" });
+
+  if (movieId === null) {
+    headers.set("Referer", "https://playmax.mn/");
+    headers.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36");
+  }
 
   try {
     const upstream = await fetch(apiUrl, {
-      headers: {
-        Referer: "https://playmax.mn/",
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-        Accept: "application/json",
-      },
+      headers,
       cache: "no-store",
       redirect: "follow",
       signal: AbortSignal.timeout(20000),
